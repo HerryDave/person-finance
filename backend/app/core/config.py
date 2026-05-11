@@ -10,13 +10,8 @@ class Settings:
     BASE_DIR: Path = Path(__file__).resolve().parent.parent.parent
     DATA_DIR: Path = BASE_DIR / "data"
     
-    # 确保数据库路径相对于 backend 目录
-    DATABASE_URL: str = f"sqlite:///{DATA_DIR / 'person_finance.db'}"
-    
-    @property
-    def DATABASE_URL_ASYNC(self) -> str:
-        # SQLite async 需要特殊处理
-        return self.DATABASE_URL.replace("sqlite://", "sqlite+aiosqlite://")
+    # MySQL
+    DATABASE_URL: str = "mysql+pymysql://financeuser:344J6dq2XJcx7Z4xnqV6vA@localhost:3306/person_finance?charset=utf8mb4"
 
 settings = Settings()
 

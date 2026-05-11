@@ -1,79 +1,81 @@
 import { create } from 'zustand'
-import type { Transaction, TransactionFilters } from '../types'
-import { transactionApi, TransactionCreate, TransactionUpdate } from '../api/transactions'
+import { transactionApi } from '@/api'
+import type { Transaction, TransactionFilter } from '@/types'
 
 interface TransactionState {
   transactions: Transaction[]
   total: number
+  page: number
+  pageSize: number
   loading: boolean
   error: string | null
-  filters: TransactionFilters
-
+  filters: TransactionFilter
+  
   // Actions
-  fetchTransactions: (filters?: TransactionFilters) => Promise<void>
-  createTransaction: (data: TransactionCreate) => Promise<void>
-  updateTransaction: (id: number, data: TransactionUpdate) => Promise<void>
+  fetchTransactions: (filters?: TransactionFilter) => Promise<void>
+  createTransaction: (data: {
+    date: string
+    amount: number
+    type: 'income' | 'expense'
+    category_id: number
+    account_id: number
+    note?: string
+  }) => Promise<Transaction>
+  updateTransaction: (id: number, data: Partial<Transaction>) => Promise<Transaction>
   deleteTransaction: (id: number) => Promise<void>
-  setFilters: (filters: TransactionFilters) => void
-  clearError: () => void
+  setFilters: (filters: TransactionFilter) => void
 }
 
 export const useTransactionStore = create<TransactionState>((set, get) => ({
   transactions: [],
   total: 0,
+  page: 1,
+  pageSize: 50,
   loading: false,
   error: null,
   filters: {},
 
-  fetchTransactions: async (filters?: TransactionFilters) => {
+  fetchTransactions: async (filters) => {
     set({ loading: true, error: null })
     try {
-      const response = await transactionApi.getTransactions(filters)
-      set({ 
-        transactions: response.data, 
-        total: response.total,
-        loading: false,
-        filters: filters || get().filters,
+      const finalFilters = { ...get().filters, ...filters, page: 1 }
+      const res = await transactionApi.list(finalFilters)
+      set({
+        transactions: res.items,
+        total: res.total,
+        page: res.page || 1,
+        pageSize: res.page_size || 50,
+        filters: finalFilters,
+        loading: false
       })
-    } catch (error: any) {
-      set({ error: error.message || '获取收支记录失败', loading: false })
+    } catch (e: any) {
+      set({ error: e.message, loading: false })
     }
   },
 
-  createTransaction: async (data: TransactionCreate) => {
-    set({ loading: true, error: null })
-    try {
-      await transactionApi.createTransaction(data)
-      await get().fetchTransactions()
-    } catch (error: any) {
-      set({ error: error.message || '创建收支记录失败', loading: false })
-      throw error
-    }
+  createTransaction: async (data) => {
+    const transaction = await transactionApi.create(data)
+    await get().fetchTransactions()
+    return transaction
   },
 
-  updateTransaction: async (id: number, data: TransactionUpdate) => {
-    set({ loading: true, error: null })
-    try {
-      await transactionApi.updateTransaction(id, data)
-      await get().fetchTransactions()
-    } catch (error: any) {
-      set({ error: error.message || '更新收支记录失败', loading: false })
-      throw error
-    }
+  updateTransaction: async (id, data) => {
+    const transaction = await transactionApi.update(id, data)
+    set({
+      transactions: get().transactions.map(t => t.id === id ? transaction : t)
+    })
+    return transaction
   },
 
-  deleteTransaction: async (id: number) => {
-    set({ loading: true, error: null })
-    try {
-      await transactionApi.deleteTransaction(id)
-      await get().fetchTransactions()
-    } catch (error: any) {
-      set({ error: error.message || '删除收支记录失败', loading: false })
-      throw error
-    }
+  deleteTransaction: async (id) => {
+    await transactionApi.delete(id)
+    set({
+      transactions: get().transactions.filter(t => t.id !== id),
+      total: get().total - 1
+    })
   },
 
-  setFilters: (filters: TransactionFilters) => set({ filters }),
-
-  clearError: () => set({ error: null }),
+  setFilters: (filters) => {
+    set({ filters: { ...get().filters, ...filters } })
+  },
 }))

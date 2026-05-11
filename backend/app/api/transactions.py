@@ -77,7 +77,8 @@ def export_transactions(
     output = io.StringIO()
     writer = csv.writer(output)
     # UTF-8 BOM 让 Excel 正确识别中文
-    writer.writerow(["\ufeff日期", "类型", "分类", "账户", "金额", "备注"])
+    output.write("\ufeff")  # BOM
+    writer.writerow(["日期", "类型", "分类", "账户", "金额", "备注"])
 
     for t in transactions:
         writer.writerow([
@@ -104,7 +105,7 @@ async def import_transactions(
 ):
     """
     批量导入交易记录（CSV 格式）。
-    CSV 列：date, amount, type, category_name, account_name, note
+    CSV 列：日期, 类型, 分类, 账户, 金额, 备注
     type 支持：income/expense 或 收入/支出
     """
     if not file.filename.endswith('.csv'):
@@ -118,6 +119,13 @@ async def import_transactions(
 
     reader = csv.DictReader(io.StringIO(decoded))
     records = list(reader)
+
+    # 清理 CSV 数据的 BOM 字符
+    for row in records:
+        for key in list(row.keys()):
+            new_key = key.replace('\ufeff', '').replace('\ufeff', '')
+            if new_key != key:
+                row[new_key] = row.pop(key)
 
     if not records:
         raise HTTPException(status_code=400, detail="CSV 文件为空")

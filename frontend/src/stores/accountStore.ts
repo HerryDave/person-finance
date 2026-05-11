@@ -1,35 +1,43 @@
 import { create } from 'zustand'
-import type { Account, AccountBalanceSummary } from '../types'
-import { accountApi, AccountCreate, AccountUpdate } from '../api/accounts'
+import { accountApi, categoryApi } from '@/api'
+import type { Account, BalanceSummary, Category } from '@/types'
 
 interface AccountState {
   accounts: Account[]
-  balanceSummary: AccountBalanceSummary | null
+  balanceSummary: BalanceSummary | null
+  categories: Category[]
   loading: boolean
   error: string | null
-
+  
   // Actions
   fetchAccounts: () => Promise<void>
   fetchBalanceSummary: () => Promise<void>
-  createAccount: (data: AccountCreate) => Promise<void>
-  updateAccount: (id: number, data: AccountUpdate) => Promise<void>
+  fetchCategories: () => Promise<void>
+  createAccount: (data: {
+    name: string
+    type: 'asset' | 'debt'
+    subtype: string
+    initial_balance: number
+    note?: string
+  }) => Promise<Account>
+  updateAccount: (id: number, data: Partial<Account>) => Promise<Account>
   deleteAccount: (id: number) => Promise<void>
-  clearError: () => void
 }
 
 export const useAccountStore = create<AccountState>((set, get) => ({
   accounts: [],
   balanceSummary: null,
+  categories: [],
   loading: false,
   error: null,
 
   fetchAccounts: async () => {
     set({ loading: true, error: null })
     try {
-      const accounts = await accountApi.getAccounts()
+      const accounts = await accountApi.list()
       set({ accounts, loading: false })
-    } catch (error: any) {
-      set({ error: error.message || '获取账户列表失败', loading: false })
+    } catch (e: any) {
+      set({ error: e.message, loading: false })
     }
   },
 
@@ -37,46 +45,39 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     try {
       const balanceSummary = await accountApi.getBalanceSummary()
       set({ balanceSummary })
-    } catch (error: any) {
-      set({ error: error.message || '获取资产负债表失败' })
+    } catch (e: any) {
+      console.error('Failed to fetch balance summary:', e)
     }
   },
 
-  createAccount: async (data: AccountCreate) => {
-    set({ loading: true, error: null })
+  fetchCategories: async () => {
     try {
-      await accountApi.createAccount(data)
-      await get().fetchAccounts()
-      await get().fetchBalanceSummary()
-    } catch (error: any) {
-      set({ error: error.message || '创建账户失败', loading: false })
-      throw error
+      const categories = await categoryApi.list()
+      set({ categories })
+    } catch (e: any) {
+      console.error('Failed to fetch categories:', e)
     }
   },
 
-  updateAccount: async (id: number, data: AccountUpdate) => {
-    set({ loading: true, error: null })
-    try {
-      await accountApi.updateAccount(id, data)
-      await get().fetchAccounts()
-      await get().fetchBalanceSummary()
-    } catch (error: any) {
-      set({ error: error.message || '更新账户失败', loading: false })
-      throw error
-    }
+  createAccount: async (data) => {
+    const account = await accountApi.create(data)
+    set({ accounts: [...get().accounts, account] })
+    await get().fetchBalanceSummary()
+    return account
   },
 
-  deleteAccount: async (id: number) => {
-    set({ loading: true, error: null })
-    try {
-      await accountApi.deleteAccount(id)
-      await get().fetchAccounts()
-      await get().fetchBalanceSummary()
-    } catch (error: any) {
-      set({ error: error.message || '删除账户失败', loading: false })
-      throw error
-    }
+  updateAccount: async (id, data) => {
+    const account = await accountApi.update(id, data)
+    set({
+      accounts: get().accounts.map(a => a.id === id ? account : a)
+    })
+    await get().fetchBalanceSummary()
+    return account
   },
 
-  clearError: () => set({ error: null }),
+  deleteAccount: async (id) => {
+    await accountApi.delete(id)
+    set({ accounts: get().accounts.filter(a => a.id !== id) })
+    await get().fetchBalanceSummary()
+  },
 }))

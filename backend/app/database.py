@@ -2,11 +2,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from .core.config import settings
 
-# 创建同步引擎（SQLite 不需要 async）
+# 创建引擎（MySQL）
 engine = create_engine(
     settings.DATABASE_URL,
-    connect_args={"check_same_thread": False},  # SQLite 专用
     echo=False,
+    pool_pre_ping=True,  # 连接前检测
+    pool_recycle=3600,   # 一小时回收连接
 )
 
 # SessionLocal 用于创建数据库会话

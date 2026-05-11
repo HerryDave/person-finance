@@ -4,7 +4,7 @@ from sqlalchemy import desc
 from decimal import Decimal
 from datetime import date
 from ..models.account import Account, AccountType
-from ..models.category import Category
+from ..models.category import Category, CategoryType
 from ..models.transaction import Transaction, TransactionType
 from ..schemas.transaction import TransactionCreate, TransactionUpdate, TransactionFilter
 
@@ -168,12 +168,12 @@ class TransactionService:
         for i, rec in enumerate(records):
             try:
                 row_num = i + 2  # CSV表头是第1行，数据从第2行开始
-                date_str = rec.get("date", "").strip()
-                amount_str = rec.get("amount", "").strip()
-                type_str = rec.get("type", "").strip().lower()
-                category_name = rec.get("category_name", "").strip()
-                account_name = rec.get("account_name", "").strip()
-                note = rec.get("note", "").strip() or None
+                date_str = rec.get("日期", "").strip()
+                amount_str = rec.get("金额", "").strip()
+                type_str = rec.get("类型", "").strip().lower()
+                category_name = rec.get("分类", "").strip()
+                account_name = rec.get("账户", "").strip()
+                note = rec.get("备注", "").strip() or None
 
                 # 解析日期
                 try:

@@ -7,37 +7,53 @@ const { chromium } = require('playwright');
   });
   const page = await browser.newPage();
   
+  // Set desktop viewport
+  await page.setViewportSize({ width: 1280, height: 800 });
+  
   page.on('console', msg => {
-    if (msg.type() === 'error') console.log('CONSOLE ERROR:', msg.text());
+    if (msg.type() === 'error') {
+      console.log(`PAGE ERROR: ${msg.text()}`);
+    }
   });
   
-  page.on('pageerror', err => console.log('PAGE ERROR:', err.message));
+  console.log('Navigating to http://localhost:3000...');
+  await page.goto('http://localhost:3000', { waitUntil: 'networkidle' });
   
-  try {
-    await page.goto('http://localhost:3000/transactions', { waitUntil: 'networkidle', timeout: 15000 });
-    console.log('Page loaded');
+  console.log('Page loaded');
+  console.log('Title:', await page.title());
+  
+  // Navigate directly to transactions page
+  console.log('\nNavigating to /transactions...');
+  await page.goto('http://localhost:3000/transactions', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1000);
+  
+  // Check for buttons
+  const buttons = await page.locator('button').all();
+  console.log(`Found ${buttons.length} buttons:`);
+  for (const btn of buttons) {
+    const text = await btn.textContent();
+    console.log(`  - "${text?.trim()}"`);
+  }
+  
+  // Try clicking the first "记一笔" or "+" button
+  const addBtn = page.locator('button').filter({ hasText: /记一笔|新增|添加|^[\+➕]$/ }).first();
+  if (await addBtn.isVisible()) {
+    console.log('\nClicking add button...');
+    await addBtn.click();
+    await page.waitForTimeout(2000);
     
-    const title = await page.title();
-    console.log('Title:', title);
+    // Check for modal/dialog
+    const dialogs = await page.locator('[role="dialog"], .modal, .fixed').all();
+    console.log(`Found ${dialogs.length} dialogs/overlays`);
     
-    const addBtn = await page.$('button:has-text("记一笔")');
-    if (addBtn) {
-      console.log('Found add button, clicking...');
-      await addBtn.click();
-      await page.waitForTimeout(1500);
-      
-      const modal = await page.$('text=记一笔');
-      console.log('Modal visible:', !!modal);
-    } else {
-      console.log('Add button not found');
+    const inputs = await page.locator('input').all();
+    console.log(`Found ${inputs.length} inputs`);
+    for (const input of inputs) {
+      const placeholder = await input.getAttribute('placeholder');
+      console.log(`  - placeholder: ${placeholder}`);
     }
-    
-    const body = await page.textContent('body');
-    console.log('Body preview:', body.substring(0, 800));
-    
-  } catch (err) {
-    console.log('Error:', err.message);
   }
   
   await browser.close();
+  console.log('\nTest completed');
 })();

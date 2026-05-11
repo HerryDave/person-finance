@@ -1,293 +1,256 @@
-import { useState, useEffect } from 'react'
-import api from '@/lib/api'
-import { Target, Plus, Edit2, Trash2, TrendingUp, Calendar } from 'lucide-react'
-
-interface Goal {
-  id: number
-  name: string
-  target_amount: string
-  current_amount: string
-  deadline: string | null
-  note: string | null
-  is_active: boolean
-  created_at: string
-  updated_at: string
-  progress?: number
-}
+import { useEffect, useState } from 'react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { goalApi, type Goal } from '@/api/goals'
+import { formatMoney, getProgressColor, daysBetween } from '@/lib/utils'
 
 export function Goals() {
   const [goals, setGoals] = useState<Goal[]>([])
+  const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
-  const [editingGoal, setEditingGoal] = useState<Goal | null>(null)
-  const [formData, setFormData] = useState({
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [form, setForm] = useState({
     name: '',
     target_amount: '',
     current_amount: '',
     deadline: '',
-    note: ''
+    note: '',
   })
-  const [loading, setLoading] = useState(true)
 
-  const fetchGoals = async () => {
+  const loadData = async () => {
     try {
-      const response = await api.get('/goals')
-      const data = response.data
-      // Calculate progress
-      const goalsWithProgress = data.map((g: Goal) => ({
-        ...g,
-        progress: parseFloat(g.target_amount) > 0 
-          ? (parseFloat(g.current_amount) / parseFloat(g.target_amount)) * 100 
-          : 0
-      }))
-      setGoals(goalsWithProgress)
-    } catch (error) {
-      console.error('Failed to fetch goals:', error)
+      const list = await goalApi.list()
+      setGoals(list)
+    } catch (e) {
+      console.error(e)
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => {
-    fetchGoals()
-  }, [])
+  useEffect(() => { loadData() }, [])
+
+  const resetForm = () => {
+    setForm({ name: '', target_amount: '', current_amount: '', deadline: '', note: '' })
+    setEditingId(null)
+    setShowForm(false)
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const payload = {
-        name: formData.name,
-        target_amount: parseFloat(formData.target_amount),
-        current_amount: parseFloat(formData.current_amount) || 0,
-        deadline: formData.deadline || null,
-        note: formData.note || null
+      const data = {
+        name: form.name,
+        target_amount: Number(form.target_amount),
+        current_amount: form.current_amount ? Number(form.current_amount) : 0,
+        deadline: form.deadline || undefined,
+        note: form.note || undefined,
       }
-
-      if (editingGoal) {
-        await api.put(`/goals/${editingGoal.id}`, payload)
+      if (editingId) {
+        await goalApi.update(editingId, data)
       } else {
-        await api.post('/goals', payload)
+        await goalApi.create(data)
       }
-
-      setShowForm(false)
-      setEditingGoal(null)
-      setFormData({ name: '', target_amount: '', current_amount: '', deadline: '', note: '' })
-      fetchGoals()
-    } catch (error) {
-      console.error('Failed to save goal:', error)
-      alert('保存失败')
+      resetForm()
+      loadData()
+    } catch (e) {
+      console.error(e)
     }
   }
 
   const handleEdit = (goal: Goal) => {
-    setEditingGoal(goal)
-    setFormData({
+    setForm({
       name: goal.name,
-      target_amount: goal.target_amount,
-      current_amount: goal.current_amount,
+      target_amount: String(goal.target_amount),
+      current_amount: String(goal.current_amount),
       deadline: goal.deadline || '',
-      note: goal.note || ''
+      note: goal.note || '',
     })
+    setEditingId(goal.id)
     setShowForm(true)
   }
 
   const handleDelete = async (id: number) => {
-    if (!confirm('确定要删除这个目标吗？')) return
+    if (!confirm('确认删除？')) return
     try {
-      await api.delete(`/goals/${id}`)
-      fetchGoals()
-    } catch (error) {
-      console.error('Failed to delete goal:', error)
-      alert('删除失败')
+      await goalApi.delete(id)
+      loadData()
+    } catch (e) {
+      console.error(e)
     }
   }
 
-  const formatCurrency = (amount: string) => {
-    return new Intl.NumberFormat('zh-CN', {
-      style: 'currency',
-      currency: 'CNY'
-    }).format(parseFloat(amount))
+  const getProgress = (goal: Goal) => {
+    if (goal.target_amount === 0) return 0
+    return Math.min(100, (goal.current_amount / goal.target_amount) * 100)
   }
 
-  if (loading) {
-    return <div className="text-center py-8 text-gray-500">加载中...</div>
+  const getDaysLeft = (deadline?: string) => {
+    if (!deadline) return null
+    return daysBetween(new Date(), deadline)
   }
+
+  if (loading) return <div className="flex justify-center py-20 text-gray-500">加载中...</div>
+
+  const activeGoals = goals.filter(g => g.is_active)
+  const completedGoals = goals.filter(g => !g.is_active)
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-xl font-semibold flex items-center gap-2">
-          <Target className="w-6 h-6" />
-          财务目标
-        </h2>
-        <button
-          onClick={() => {
-            setEditingGoal(null)
-            setFormData({ name: '', target_amount: '', current_amount: '', deadline: '', note: '' })
-            setShowForm(true)
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-        >
-          <Plus className="w-4 h-4" />
-          添加目标
-        </button>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold">🎯 财务目标</h2>
+        <Button onClick={() => setShowForm(true)}>新增目标</Button>
       </div>
 
-      {/* Goals List */}
-      {goals.length === 0 ? (
-        <div className="text-center py-12 text-gray-500">
-          <Target className="w-12 h-12 mx-auto mb-4 opacity-50" />
-          <p>暂无目标，添加一个吧！</p>
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {goals.map((goal) => (
-            <div key={goal.id} className="bg-white rounded-xl p-5 shadow-sm border">
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Target className="w-5 h-5 text-blue-600" />
-                  <h3 className="font-medium">{goal.name}</h3>
-                </div>
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => handleEdit(goal)}
-                    className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(goal.id)}
-                    className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+      {/* 进行中的目标 */}
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {activeGoals.length === 0 ? (
+          <div className="col-span-full text-center py-8 text-gray-500">暂无进行中的目标</div>
+        ) : (
+          activeGoals.map((goal) => {
+            const percent = getProgress(goal)
+            const daysLeft = getDaysLeft(goal.deadline)
+            const remaining = goal.target_amount - goal.current_amount
 
-              {/* Progress Bar */}
-              <div className="mb-3">
-                <div className="h-3 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-blue-500 to-blue-600 rounded-full transition-all"
-                    style={{ width: `${Math.min(goal.progress || 0, 100)}%` }}
-                  />
-                </div>
-                <div className="flex justify-between mt-1 text-xs text-gray-500">
-                  <span>{goal.progress?.toFixed(1)}%</span>
-                  <span>{formatCurrency(goal.current_amount)} / {formatCurrency(goal.target_amount)}</span>
-                </div>
-              </div>
-
-              {/* Details */}
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2 text-gray-600">
-                  <TrendingUp className="w-4 h-4" />
-                  <span>当前: {formatCurrency(goal.current_amount)}</span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-600">
-                  <Target className="w-4 h-4" />
-                  <span>目标: {formatCurrency(goal.target_amount)}</span>
-                </div>
-                {goal.deadline && (
-                  <div className="flex items-center gap-2 text-gray-600">
-                    <Calendar className="w-4 h-4" />
-                    <span>截止: {goal.deadline}</span>
+            return (
+              <Card key={goal.id} className="relative overflow-hidden">
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between">
+                    <CardTitle className="text-lg">{goal.name}</CardTitle>
+                    <span className="text-2xl">{percent >= 100 ? '🎉' : '🎯'}</span>
                   </div>
-                )}
-                {goal.note && (
-                  <p className="text-gray-500 text-xs mt-2">{goal.note}</p>
-                )}
-              </div>
-            </div>
-          ))}
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {/* 进度条 */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-sm text-gray-500">
+                      <span>{formatMoney(goal.current_amount)}</span>
+                      <span>{percent.toFixed(1)}%</span>
+                    </div>
+                    <div className="h-3 bg-gray-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${getProgressColor(percent)}`}
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
+                    <div className="text-sm text-gray-500 text-right">
+                      目标: {formatMoney(goal.target_amount)}
+                    </div>
+                  </div>
+
+                  {/* 剩余金额 */}
+                  <div className="text-center py-2 bg-gray-50 rounded">
+                    <div className="text-sm text-gray-500">还需</div>
+                    <div className="text-lg font-bold text-blue-600">
+                      {remaining > 0 ? formatMoney(remaining) : '已达成！'}
+                    </div>
+                  </div>
+
+                  {/* 截止日期 */}
+                  {daysLeft !== null && (
+                    <div className={`text-center py-1 rounded ${daysLeft < 0 ? 'bg-red-50 text-red-600' : daysLeft <= 7 ? 'bg-yellow-50 text-yellow-600' : 'bg-gray-50 text-gray-600'}`}>
+                      <span className="text-sm">
+                        {daysLeft < 0 ? `已逾期 ${Math.abs(daysLeft)} 天` : `剩余 ${daysLeft} 天`}
+                      </span>
+                      <span className="text-xs ml-2">{goal.deadline}</span>
+                    </div>
+                  )}
+
+                  {/* 备注 */}
+                  {goal.note && (
+                    <div className="text-sm text-gray-500 truncate">{goal.note}</div>
+                  )}
+
+                  {/* 操作 */}
+                  <div className="flex gap-2 pt-2">
+                    <Button size="sm" variant="outline" className="flex-1" onClick={() => handleEdit(goal)}>编辑</Button>
+                    <Button size="sm" variant="destructive" onClick={() => handleDelete(goal.id)}>删除</Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })
+        )}
+      </div>
+
+      {/* 已完成的目标 */}
+      {completedGoals.length > 0 && (
+        <div>
+          <h3 className="text-lg font-semibold mb-3 text-gray-600">✅ 已完成目标</h3>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {completedGoals.map((goal) => {
+              const percent = getProgress(goal)
+
+              return (
+                <Card key={goal.id} className="opacity-60">
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between">
+                      <CardTitle className="text-lg line-through">{goal.name}</CardTitle>
+                      <span className="text-2xl">✅</span>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-sm text-gray-500">
+                        <span>{formatMoney(goal.current_amount)}</span>
+                        <span>{percent.toFixed(1)}%</span>
+                      </div>
+                      <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <div className="h-full bg-green-500" style={{ width: `${percent}%` }} />
+                      </div>
+                      <div className="text-sm text-gray-500 text-right">
+                        目标: {formatMoney(goal.target_amount)}
+                      </div>
+                    </div>
+                    {goal.deadline && (
+                      <div className="text-sm text-gray-500">
+                        完成于: {goal.updated_at || goal.deadline}
+                      </div>
+                    )}
+                    <div className="flex gap-2 pt-2">
+                      <Button size="sm" variant="outline" className="flex-1" onClick={() => handleEdit(goal)}>编辑</Button>
+                      <Button size="sm" variant="destructive" onClick={() => handleDelete(goal.id)}>删除</Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
         </div>
       )}
 
-      {/* Form Modal */}
+      {/* 弹窗表单 */}
       {showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md mx-4">
-            <h3 className="text-lg font-semibold mb-4">
-              {editingGoal ? '编辑目标' : '添加目标'}
-            </h3>
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-bold mb-4">{editingId ? '编辑目标' : '新增目标'}</h3>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  目标名称
-                </label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  required
-                />
+                <label className="block text-sm font-medium mb-1">目标名称</label>
+                <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="如：购买汽车" required />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    当前金额
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formData.current_amount}
-                    onChange={(e) => setFormData({ ...formData, current_amount: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  />
+                  <label className="block text-sm font-medium mb-1">目标金额</label>
+                  <Input type="number" step="any" value={form.target_amount} onChange={e => setForm({ ...form, target_amount: e.target.value })} placeholder="100000" required />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    目标金额
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formData.target_amount}
-                    onChange={(e) => setFormData({ ...formData, target_amount: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
+                  <label className="block text-sm font-medium mb-1">当前金额</label>
+                  <Input type="number" step="any" value={form.current_amount} onChange={e => setForm({ ...form, current_amount: e.target.value })} placeholder="0" />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  截止日期
-                </label>
-                <input
-                  type="date"
-                  value={formData.deadline}
-                  onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
+                <label className="block text-sm font-medium mb-1">截止日期（可选）</label>
+                <Input type="date" value={form.deadline} onChange={e => setForm({ ...form, deadline: e.target.value })} />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  备注
-                </label>
-                <textarea
-                  value={formData.note}
-                  onChange={(e) => setFormData({ ...formData, note: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  rows={3}
-                />
+                <label className="block text-sm font-medium mb-1">备注（可选）</label>
+                <Input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="可选备注" />
               </div>
-              <div className="flex gap-3 justify-end pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowForm(false)
-                    setEditingGoal(null)
-                  }}
-                  className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                >
-                  保存
-                </button>
+              <div className="flex gap-3 pt-2">
+                <Button type="submit" className="flex-1">{editingId ? '保存' : '创建'}</Button>
+                <Button type="button" variant="outline" onClick={resetForm}>取消</Button>
               </div>
             </form>
           </div>

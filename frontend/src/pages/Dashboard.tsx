@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { dashboardApi } from '@/api'
 import type { DashboardSummary } from '@/types'
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts'
+import { formatMoney } from '@/lib/utils'
 
 export function Dashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
@@ -31,18 +32,10 @@ export function Dashboard() {
     )
   }
 
-  const formatMoney = (amount: number) => {
-    return new Intl.NumberFormat('zh-CN', {
-      style: 'currency',
-      currency: 'CNY',
-      minimumFractionDigits: 2,
-    }).format(amount)
-  }
-
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-bold">仪表盘</h2>
-      
+
       {/* 支出概览卡片 */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
@@ -55,7 +48,7 @@ export function Dashboard() {
             </div>
           </CardContent>
         </Card>
-        
+
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-gray-500">本周支出</CardTitle>
@@ -66,7 +59,7 @@ export function Dashboard() {
             </div>
           </CardContent>
         </Card>
-        
+
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-gray-500">本月支出</CardTitle>
@@ -78,7 +71,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
       </div>
-      
+
       {/* 净资产和本月结余 */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
@@ -95,7 +88,7 @@ export function Dashboard() {
             </div>
           </CardContent>
         </Card>
-        
+
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-gray-500">本月收支结余</CardTitle>
@@ -111,15 +104,15 @@ export function Dashboard() {
           </CardContent>
         </Card>
       </div>
-      
+
       {/* 各账户余额摘要 */}
       <Card>
         <CardHeader>
           <CardTitle>账户余额</CardTitle>
         </CardHeader>
         <CardContent>
-          {!summary.accounts || summary.accounts.length === 0 ? (
-            <div className="text-gray-500 text-center py-4">暂无账户</div>
+          {summary.accounts.length === 0 ? (
+            <div className="text-gray-500 text-center py-4">暂无账户， 去{' '}<a href="/accounts" className="text-blue-600 underline">添加账户</a></div>
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {summary.accounts.map((account) => (
@@ -134,7 +127,7 @@ export function Dashboard() {
           )}
         </CardContent>
       </Card>
-      
+
       {/* 近7天消费趋势 */}
       <Card>
         <CardHeader>
@@ -144,25 +137,25 @@ export function Dashboard() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={summary.trend}>
-                <XAxis 
-                  dataKey="date" 
+                <XAxis
+                  dataKey="date"
                   tickFormatter={(value) => {
                     const date = new Date(value)
                     return `${date.getMonth() + 1}/${date.getDate()}`
                   }}
                 />
                 <YAxis />
-                <Tooltip 
+                <Tooltip
                   formatter={(value: number) => [formatMoney(value), '支出']}
                   labelFormatter={(label) => {
                     const date = new Date(label)
                     return `${date.getMonth() + 1}月${date.getDate()}日`
                   }}
                 />
-                <Line 
-                  type="monotone" 
-                  dataKey="amount" 
-                  stroke="#ef4444" 
+                <Line
+                  type="monotone"
+                  dataKey="amount"
+                  stroke="#ef4444"
                   strokeWidth={2}
                   dot={{ fill: '#ef4444' }}
                 />

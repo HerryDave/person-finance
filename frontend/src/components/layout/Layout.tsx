@@ -1,6 +1,6 @@
 import { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Home, Wallet, Receipt, Tags, Target, PiggyBank } from 'lucide-react'
+import { Home, Wallet, Receipt, Tags, TrendingUp, Target, PieChart, Bell, BarChart2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface LayoutProps {
@@ -12,8 +12,11 @@ const navItems = [
   { path: '/accounts', label: '账户', icon: Wallet },
   { path: '/transactions', label: '记账', icon: Receipt },
   { path: '/categories', label: '分类', icon: Tags },
+  { path: '/investments', label: '投资', icon: TrendingUp },
   { path: '/goals', label: '目标', icon: Target },
-  { path: '/budgets', label: '预算', icon: PiggyBank },
+  { path: '/budgets', label: '预算', icon: PieChart },
+  { path: '/reminders', label: '提醒', icon: Bell },
+  { path: '/reports', label: '报表', icon: BarChart2 },
 ]
 
 export function Layout({ children }: LayoutProps) {
@@ -30,8 +33,8 @@ export function Layout({ children }: LayoutProps) {
         </div>
       </header>
       
-      {/* 底部导航（移动端） */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t md:hidden z-50">
+      {/* 移动端底部导航 */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t md:hidden z-40">
         <div className="flex justify-around">
           {navItems.map(({ path, label, icon: Icon }) => (
             <Link
@@ -72,9 +75,16 @@ export function Layout({ children }: LayoutProps) {
         </div>
       </nav>
       
-      {/* 内容区域 */}
-      <div className="md:pl-52">
-        <main className="max-w-6xl mx-auto px-4 py-6 pb-20 md:pb-6">
+      {/* 桌面端内容区域（偏移留出侧边栏） */}
+      <div className="hidden md:block pl-52">
+        <main className="max-w-6xl mx-auto px-4 py-6">
+          {children}
+        </main>
+      </div>
+      
+      {/* 移动端内容区域（底部留出导航） */}
+      <div className="md:hidden pb-16">
+        <main className="max-w-6xl mx-auto px-4 py-6">
           {children}
         </main>
       </div>
