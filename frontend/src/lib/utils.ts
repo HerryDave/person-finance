@@ -23,6 +23,16 @@ export function formatMoney(amount: number, currency = 'CNY'): string {
 }
 
 /**
+ * 格式化价格（支持4位小数，用于成本价）
+ */
+export function formatPrice(amount: number): string {
+  return new Intl.NumberFormat('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(amount)
+}
+
+/**
  * 格式化日期
  */
 export function formatDate(date: string | Date, format: 'full' | 'short' | 'month' = 'short'): string {

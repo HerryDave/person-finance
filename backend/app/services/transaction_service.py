@@ -74,7 +74,8 @@ class TransactionService:
         db.refresh(transaction)
         
         # 更新账户余额
-        TransactionService._update_account_balance(db, account, transaction_data.amount)
+        is_expense = transaction_data.type.value == 'expense'
+        TransactionService._update_account_balance(db, account, transaction_data.amount, is_expense)
         
         return transaction
     
@@ -91,6 +92,7 @@ class TransactionService:
         
         # 如果金额或账户改变，需要还原旧账户的余额
         old_amount = transaction.amount
+        old_type = transaction.type
         old_account_id = transaction.account_id
         
         update_data = transaction_data.model_dump(exclude_unset=True)
@@ -107,12 +109,14 @@ class TransactionService:
         if transaction_data.amount is not None or transaction_data.account_id is not None:
             old_account = db.query(Account).filter(Account.id == old_account_id).first()
             if old_account:
-                TransactionService._reverse_account_balance(db, old_account, old_amount)
+                old_is_expense = old_type.value == 'expense'
+                TransactionService._reverse_account_balance(db, old_account, old_amount, old_is_expense)
         
         # 更新新账户余额
         account = db.query(Account).filter(Account.id == transaction.account_id).first()
         if account and transaction_data.amount is not None:
-            TransactionService._update_account_balance(db, account, transaction.amount)
+            new_is_expense = transaction.type.value == 'expense'
+            TransactionService._update_account_balance(db, account, transaction.amount, new_is_expense)
         
         return transaction
     
@@ -126,29 +130,37 @@ class TransactionService:
         # 还原账户余额
         account = db.query(Account).filter(Account.id == transaction.account_id).first()
         if account:
-            TransactionService._reverse_account_balance(db, account, transaction.amount)
+            is_expense = transaction.type.value == 'expense'
+            TransactionService._reverse_account_balance(db, account, transaction.amount, is_expense)
         
         db.delete(transaction)
         db.commit()
         return True
     
     @staticmethod
-    def _update_account_balance(db: Session, account: Account, amount: Decimal):
+    def _update_account_balance(db: Session, account: Account, amount: Decimal, is_expense: bool):
         """更新账户余额"""
         if account.type == AccountType.ASSET:
-            account.balance = (account.balance or Decimal("0")) + amount
+            # 资产账户：支出减少余额，收入增加余额
+            delta = -amount if is_expense else amount
+            account.balance = (account.balance or Decimal("0")) + delta
         else:
-            # 负债类账户，支出减少负债，收入增加负债
-            account.balance = (account.balance or Decimal("0")) - amount
+            # 负债类账户：支出增加负债，收入减少负债
+            delta = amount if is_expense else -amount
+            account.balance = (account.balance or Decimal("0")) + delta
         db.commit()
     
     @staticmethod
-    def _reverse_account_balance(db: Session, account: Account, amount: Decimal):
+    def _reverse_account_balance(db: Session, account: Account, amount: Decimal, is_expense: bool):
         """还原账户余额（删除或更新时使用）"""
         if account.type == AccountType.ASSET:
-            account.balance = (account.balance or Decimal("0")) - amount
+            # 资产账户：撤销支出要加回余额，撤销收入要扣回余额
+            delta = amount if is_expense else -amount
+            account.balance = (account.balance or Decimal("0")) + delta
         else:
-            account.balance = (account.balance or Decimal("0")) + amount
+            # 负债类账户：撤销支出要减少负债，撤销收入要增加负债
+            delta = -amount if is_expense else amount
+            account.balance = (account.balance or Decimal("0")) + delta
         db.commit()
 
     @staticmethod
@@ -234,7 +246,8 @@ class TransactionService:
                 db.flush()
 
                 # 更新账户余额
-                TransactionService._update_account_balance(db, account, amount)
+                is_expense = tx_type == TransactionType.EXPENSE
+                TransactionService._update_account_balance(db, account, amount, is_expense)
                 success_ids.append(transaction.id)
 
             except Exception as e:

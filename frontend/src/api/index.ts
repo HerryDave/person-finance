@@ -11,6 +11,7 @@ import type {
   CategoryType,
   AccountType,
 } from '@/types'
+export type { Account }
 export * from './investments'
 export * from './goals'
 export * from './budgets'

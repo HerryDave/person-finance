@@ -97,8 +97,16 @@ class AccountService:
     
     @staticmethod
     def _calculate_balance(db: Session, account_id: int, initial_balance: Decimal) -> Decimal:
-        """计算账户余额 = 初始余额 + 所有交易金额总和"""
-        result = db.query(func.coalesce(func.sum(Transaction.amount), 0)).filter(
-            Transaction.account_id == account_id
+        """计算账户余额 = 初始余额 + 收入合计 - 支出合计"""
+        from app.models.transaction import TransactionType
+        # 收入合计
+        income = db.query(func.coalesce(func.sum(Transaction.amount), 0)).filter(
+            Transaction.account_id == account_id,
+            Transaction.type == TransactionType.INCOME
         ).scalar()
-        return initial_balance + Decimal(str(result))
+        # 支出合计
+        expense = db.query(func.coalesce(func.sum(Transaction.amount), 0)).filter(
+            Transaction.account_id == account_id,
+            Transaction.type == TransactionType.EXPENSE
+        ).scalar()
+        return initial_balance + Decimal(str(income)) - Decimal(str(expense))
